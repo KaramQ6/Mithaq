@@ -1,7 +1,12 @@
+import sys
+# Remove global Microsoft Store packages from sys.path to prevent conflicts in virtual environment
+sys.path = [p for p in sys.path if "local-packages" not in p]
+
+import os
 import time
 import logging
 from fastapi import FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from src.api.routes.score import router as score_router
@@ -114,3 +119,13 @@ async def health_check():
         "version": "1.0.0",
         "note": "Production-Ready Proof of Concept — Optimized for JOF Open Finance Standards"
     }
+
+
+# Serve index.html and frontend static files directly through FastAPI
+current_dir = os.path.dirname(os.path.abspath(__file__)) # src/api/
+root_dir = os.path.dirname(os.path.dirname(current_dir)) # Root directory
+frontend_dir = os.path.join(root_dir, "frontend")
+
+@app.get("/")
+async def serve_frontend():
+    return FileResponse(os.path.join(frontend_dir, "index.html"))
