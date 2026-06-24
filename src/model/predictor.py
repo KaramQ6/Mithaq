@@ -91,7 +91,7 @@ def _predict_credit_score_cached(raw_input_tuple: tuple) -> tuple:
     expected_cols = model.feature_name_ if hasattr(model, "feature_name_") else model.estimator.feature_name_
     df_encoded = df_encoded.reindex(columns=expected_cols, fill_value=0)
 
-    # التنبؤ باحتمال التعثر
+    # التنبؤ باحتمال التعثر (احتمال معاير حقيقي — بلا تشبع قسري يفقد المصداقية)
     default_prob = float(model.predict_proba(df_encoded)[0][1])
     credit_score = round((1 - default_prob) * 100, 1)
 

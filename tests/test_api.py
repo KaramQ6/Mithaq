@@ -4,27 +4,25 @@ from src.api.main import app
 
 client = TestClient(app)
 
+# حمولة سلوكية أردنية (تاجر صغير سليم) — بلا أي حقل ديموغرافي
 VALID_PAYLOAD = {
-    "checking_account_status": "A11",
-    "duration_months": 24,
-    "credit_history": "A34",
-    "purpose": "A43",
-    "credit_amount": 5000,
-    "savings_account": "A61",
-    "employment_since": "A73",
-    "installment_rate": 3,
-    "personal_status_sex": "A93",
-    "other_debtors": "A101",
-    "residence_since": 2,
-    "property": "A121",
-    "age": 32,
-    "other_installment_plans": "A143",
-    "housing": "A152",
-    "existing_credits": 1,
-    "job": "A173",
-    "dependents": 1,
-    "telephone": "A191",
-    "foreign_worker": "A201",
+    "wallet_age_months": 60,
+    "avg_monthly_inflow_jod": 6500,
+    "avg_monthly_outflow_jod": 5200,
+    "inflow_volatility": 0.25,
+    "avg_wallet_balance_jod": 3200,
+    "bills_paid_12m": 28,
+    "bill_ontime_ratio": 0.96,
+    "avg_days_late": 2,
+    "cliq_tx_count_3m": 180,
+    "cliq_unique_counterparties": 45,
+    "cliq_inflow_outflow_ratio": 1.3,
+    "business_age_months": 96,
+    "sector": "services",
+    "monthly_revenue_jod": 7000,
+    "requested_amount_jod": 9000,
+    "requested_tenor_months": 18,
+    "governorate": "Amman",
 }
 
 def test_health_endpoint():
@@ -53,3 +51,10 @@ def test_invalid_payload_returns_422():
 def test_docs_accessible():
     response = client.get("/docs")
     assert response.status_code == 200
+
+def test_fairness_endpoint_returns_rows():
+    response = client.get("/api/v1/fairness")
+    assert response.status_code == 200
+    data = response.json()
+    assert isinstance(data, list) and len(data) > 0
+    assert {"governorate", "approval_rate", "avg_score"}.issubset(data[0].keys())

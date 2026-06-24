@@ -1,17 +1,19 @@
 ==================================================
         MITHAQ CREDIT MODEL PERFORMANCE REPORT    
+        (Jordanian Synthetic Behavioral Base)     
 ==================================================
-AUC-ROC Score         : 0.8070 (معيار الفصل العام)
-PR-AUC Score          : 0.6863 (معيار الفصل غير المتوازن)
-Kolmogorov-Smirnov    : 0.4929 (المقياس البنكي الذهبي - KS)
-Brier Calibration Loss: 0.1517 (دقة المعايرة الاحتمالية)
+AUC-ROC Score         : 0.9371 (معيار الفصل العام)
+PR-AUC Score          : 0.8894 (معيار الفصل غير المتوازن)
+Kolmogorov-Smirnov    : 0.7355 (المقياس البنكي الذهبي - KS)
+Brier Calibration Loss: 0.0863 (دقة المعايرة الاحتمالية)
+scale_pos_weight      : 2.268 (n_good/n_bad = 2776/1224)
 --------------------------------------------------
 
               precision    recall  f1-score   support
 
-           0       0.80      0.90      0.85       140
-           1       0.67      0.47      0.55        60
+           0       0.93      0.89      0.91       694
+           1       0.78      0.84      0.81       306
 
-    accuracy                           0.77       200
-   macro avg       0.73      0.68      0.70       200
-weighted avg       0.76      0.77      0.76       200
+    accuracy                           0.88      1000
+   macro avg       0.85      0.87      0.86      1000
+weighted avg       0.88      0.88      0.88      1000
