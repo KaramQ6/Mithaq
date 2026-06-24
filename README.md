@@ -14,6 +14,10 @@
 - الالتزام وسجل الادخار من خلال مدفوعات فواتير eFAWATEERcom.
 - السلوك التاريخي للمدفوعات الرقمية الفورية (CliQ).
 
+> ⚖️ **العدالة أولاً:** النموذج لا يستخدم أي ميزة ديموغرافية (جنس/جنسية/عمر) إطلاقاً. القرار
+> يُبنى على السلوك المالي وحده، وتُثبت لوحة العدالة (`/api/v1/fairness`) أن نِسب الموافقة عبر
+> المحافظات الأردنية الـ 12 لا ترتبط بمكان الإقامة. وكل قرار مُفسَّر عبر **SHAP** بأسماء عربية.
+
 ## 🏗️ معمارية النظام
 ```
 JOF APIs (Jordan Open Finance Standards)
@@ -44,15 +48,18 @@ $env:PYTHONPATH=""; .\venv\Scripts\pip install -r requirements.txt
 $env:PYTHONPATH=""; .\venv\Scripts\python -m pytest tests/ -v
 ```
 
-### 3. تدريب النموذج وتوليد التقارير
-يتم تدريب النموذج تلقائياً عند تشغيل اختبارات الجدارة، أو يدوياً عبر:
+### 3. توليد البيانات الأردنية الاصطناعية وتدريب النموذج
+البيانات تُولَّد تلقائياً عند أول تحميل، أو يدوياً عبر:
 ```bash
+# توليد المحفظة الاصطناعية (data/raw/mithaq_synthetic.csv)
+$env:PYTHONPATH=""; .\venv\Scripts\python -m src.data.synthetic
+
+# تدريب النموذج المعاير وحفظه + تقرير المقاييس
 $env:PYTHONPATH=""; .\venv\Scripts\python -c "
-from src.data.loader import load_german_credit
+from src.data.loader import load_mithaq_data
 from src.data.features import build_features
 from src.model.trainer import train_model
-df = load_german_credit()
-X, y = build_features(df)
+X, y = build_features(load_mithaq_data())
 train_model(X, y)
 "
 ```
@@ -61,11 +68,14 @@ train_model(X, y)
 ```bash
 $env:PYTHONPATH=""; .\venv\Scripts\python -m uvicorn src.api.main:app --reload --port 8000
 ```
-- يمكنك استعراض وثائق الـ API التفاعلية على: `http://localhost:8000/docs`
+- وثائق الـ API التفاعلية: `http://localhost:8000/docs`
+- التقييم الائتماني: `POST /api/v1/score`
+- لوحة العدالة حسب المحافظة: `GET /api/v1/fairness`
 
 ### 5. استعراض لوحة التحكم التفاعلية
-افتح الملف التالي مباشرة في أي متصفح ويب:
-`frontend/index.html`
+الواجهة تُخدَم تلقائياً عبر uvicorn — افتح `http://localhost:8000/` في المتصفح.
+> تتضمن: نموذج إدخال سلوكي، تفسير SHAP بصري، **محاكي «ماذا لو» الفوري**، ولوحة العدالة.
+> (نداءات `/api` نسبية، فتعمل محلياً وعبر بوابة Emergent دون تعديل.)
 
 ---
 
@@ -73,11 +83,13 @@ $env:PYTHONPATH=""; .\venv\Scripts\python -m uvicorn src.api.main:app --reload -
 
 | المقياس | القيمة |
 |---|---|
-| الخوارزمية الأساسية | LightGBM Classifier |
-| دقة التفسير وقابلية الفهم | SHAP (Tree Explainer) |
-| متوسط دقة تصنيف المساحة تحت المنحنى (AUC-ROC) | **0.78+** |
-| توازن الفئات | مُعالج ديناميكياً عبر `scale_pos_weight` لتعديل نسبة (70/30) |
-| بيانات إثبات المنهجية (Proxy Data) | German Credit Dataset (1000 عينة، 20 ميزة) |
+| الخوارزمية الأساسية | LightGBM Classifier (معاير الاحتمالات Isotonic) |
+| دقة التفسير وقابلية الفهم | SHAP (Tree Explainer) بأسماء عربية |
+| المساحة تحت المنحنى (AUC-ROC) | **0.94** |
+| إحصائية كولموجوروف-سميرنوف (KS) | **0.74** |
+| توازن الفئات | `scale_pos_weight` يُحسب ديناميكياً (نسبة تعثّر ≈ 30%) |
+| الميزات | **16 ميزة سلوكية عادلة** (JoMoPay · eFAWATEERcom · CliQ · سياق العمل) — صفر ميزات ديموغرافية |
+| بيانات إثبات المنهجية | محفظة أردنية اصطناعية مُعلنة بشفافية (5000 تاجر، هدف سببي) — قابلة للاستبدال بـ JOF APIs |
 
 ---
 

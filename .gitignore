@@ -70,6 +70,10 @@ CLAUDE.md
 AGENTS.md
 chat.md
 tmpclaude-*
+
+# Emergent agent footprint (auto-injected on each run)
+.emergent/
+.gitconfig
 .env.*
 *.env
 credentials.json
