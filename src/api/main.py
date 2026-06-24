@@ -26,13 +26,14 @@ app = FastAPI(
 
     **المشكلة:** 43% من المشاريع الصغيرة في الأردن محرومة من التمويل.
 
-    **الحل:** نموذج ذكاء اصطناعي يحلل سلوك الدفع الرقمي بدلاً من الضمانات التقليدية.
+    **الحل:** نموذج ذكاء اصطناعي يحلل السلوك المالي الرقمي (JoMoPay / eFAWATEERcom / CliQ)
+    بدلاً من الضمانات التقليدية، ودون أي ميزة ديموغرافية (جنس/جنسية/عمر).
 
     **التقنية:** LightGBM (معاير الاحتمالات) + SHAP Explainability + Jordan Open Finance Standards (JOF APIs)
 
-    > Proof of Concept جاهز للتكامل مع البنوك الأردنية الـ 24 فور الحصول على ترخيص TPP.
+    > Proof of Concept على بيانات أردنية اصطناعية مُعلنة بشفافية، جاهز للتكامل مع البنوك فور الحصول على ترخيص TPP.
     """,
-    version="1.0.0",
+    version="2.0.0",
     contact={
         "name": "Mithaq Team",
         "email": "team@mithaq.jo",
@@ -53,16 +54,16 @@ app.add_middleware(
 @app.middleware("http")
 async def log_requests(request: Request, call_next):
     start_time = time.time()
-    
+
     # معالجة الطلب
     response = await call_next(request)
-    
+
     duration = (time.time() - start_time) * 1000
     logger.info(
         f"Method: {request.method} | Path: {request.url.path} | "
         f"Status: {response.status_code} | Latency: {duration:.2f}ms"
     )
-    
+
     return response
 
 
@@ -74,9 +75,9 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         field = " -> ".join(map(str, err.get("loc", [])))
         msg = err.get("msg", "Error")
         errors.append({"field": field, "issue": msg})
-        
+
     logger.warning(f"Validation failure on {request.url.path}: {errors}")
-    
+
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         content={
@@ -94,7 +95,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 @app.exception_handler(Exception)
 async def universal_exception_handler(request: Request, exc: Exception):
     logger.exception(f"Unhandled system panic on {request.url.path}: {str(exc)}")
-    
+
     return JSONResponse(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         content={
@@ -111,20 +112,31 @@ async def universal_exception_handler(request: Request, exc: Exception):
 app.include_router(score_router)
 
 
-@app.get("/health", tags=["System"])
-async def health_check():
+def _health_payload():
     return {
         "status": "operational",
-        "model": "LightGBM v1.0 (Calibrated)",
-        "version": "1.0.0",
+        "model": "LightGBM v2.0 (Calibrated, Jordanian Synthetic Base)",
+        "version": "2.0.0",
         "note": "Production-Ready Proof of Concept — Optimized for JOF Open Finance Standards"
     }
 
 
-# Serve index.html and frontend static files directly through FastAPI
-current_dir = os.path.dirname(os.path.abspath(__file__)) # src/api/
-root_dir = os.path.dirname(os.path.dirname(current_dir)) # Root directory
+@app.get("/health", tags=["System"])
+async def health_check():
+    return _health_payload()
+
+
+# نسخة تحت بادئة /api لتُوجَّه عبر بوابة Emergent إلى الخدمة الخلفية
+@app.get("/api/health", tags=["System"])
+async def health_check_api():
+    return _health_payload()
+
+
+# Serve index.html and frontend static files directly through FastAPI (للتشغيل المحلي عبر uvicorn)
+current_dir = os.path.dirname(os.path.abspath(__file__))  # src/api/
+root_dir = os.path.dirname(os.path.dirname(current_dir))  # Root directory
 frontend_dir = os.path.join(root_dir, "frontend")
+
 
 @app.get("/")
 async def serve_frontend():

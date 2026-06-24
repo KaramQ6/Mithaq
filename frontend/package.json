@@ -1,0 +1,9 @@
+{
+  "name": "mithaq-frontend",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Mithaq glassmorphism demo (static, vanilla HTML/JS) served on port 3000",
+  "scripts": {
+    "start": "node serve.js"
+  }
+}

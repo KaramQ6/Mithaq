@@ -1,59 +1,65 @@
 """
-تحميل وتنظيف German Credit Dataset.
-هذا الـ dataset يُستخدم كـ proxy لإثبات منهجية Mithaq.
-في الإنتاج: سيتم استبداله ببيانات JOF APIs الأردنية.
+تحميل بيانات Mithaq الاصطناعية الأردنية (سلوكية وعادلة).
+
+تعكس هذه البيانات أطروحة الشمول المالي عبر إشارات:
+- JoMoPay        → نشاط المحفظة الرقمية
+- eFAWATEERcom   → انضباط سداد الفواتير
+- CliQ           → اتساع شبكة الدفع والثقة
+
+تنويه: البيانات اصطناعية ومُعلنة كذلك (انظر src/data/synthetic.py).
+في الإنتاج: تُستبدل بالتكامل مع JOF APIs (Jordan Open Finance) بعد موافقة العميل.
+
+⚠️ لا تحتوي البيانات على أي ميزة ديموغرافية (جنس/جنسية/عمر) — بقرار تصميمي صارم.
 """
 import pandas as pd
 from pathlib import Path
 
-# أسماء الأعمدة الـ 20 للـ german.data (بدون headers)
+# ميزات النموذج الـ 16 (12 سلوكية + 4 سياق عمل عادل)
 FEATURE_NAMES = [
-    "checking_account_status",   # نوع حساب الجاري (A11-A14)
-    "duration_months",           # مدة القرض بالأشهر
-    "credit_history",            # تاريخ الائتمان (A30-A34)
-    "purpose",                   # الغرض من القرض (A40-A410)
-    "credit_amount",             # مبلغ القرض
-    "savings_account",           # حساب التوفير (A61-A65)
-    "employment_since",          # سنوات العمل (A71-A75)
-    "installment_rate",          # نسبة القسط من الدخل (1-4)
-    "personal_status_sex",       # الحالة الاجتماعية والجنس
-    "other_debtors",             # ضامنون آخرون
-    "residence_since",           # سنوات الإقامة الحالية
-    "property",                  # الممتلكات
-    "age",                       # العمر بالسنوات
-    "other_installment_plans",   # خطط أقساط أخرى
-    "housing",                   # نوع السكن
-    "existing_credits",          # عدد القروض الحالية
-    "job",                       # نوع الوظيفة
-    "dependents",                # عدد المعالين
-    "telephone",                 # هاتف مسجل؟
-    "foreign_worker",            # عامل أجنبي؟
+    # JoMoPay — نشاط المحفظة الرقمية
+    "wallet_age_months",          # عمر المحفظة بالأشهر
+    "avg_monthly_inflow_jod",     # متوسط التدفق الداخل الشهري (دينار)
+    "avg_monthly_outflow_jod",    # متوسط التدفق الخارج الشهري (دينار)
+    "inflow_volatility",          # تذبذب الدخل (معامل الاختلاف) — إشارة استقرار
+    "avg_wallet_balance_jod",     # متوسط رصيد المحفظة (دينار)
+    # eFAWATEERcom — انضباط الفواتير
+    "bills_paid_12m",             # عدد الفواتير المدفوعة خلال 12 شهر
+    "bill_ontime_ratio",          # نسبة دفع الفواتير في موعدها — الإشارة الذهبية
+    "avg_days_late",              # متوسط أيام التأخر في السداد
+    # CliQ — شبكة الدفع
+    "cliq_tx_count_3m",           # عدد معاملات CliQ خلال 3 أشهر
+    "cliq_unique_counterparties", # عدد أطراف التعامل الفريدة — اتساع الثقة
+    "cliq_inflow_outflow_ratio",  # نسبة الوارد إلى الصادر عبر CliQ
+    "business_age_months",        # عمر النشاط التجاري بالأشهر
+    # سياق العمل (عادل، غير ديموغرافي)
+    "sector",                     # القطاع (فئوي)
+    "monthly_revenue_jod",        # الإيراد الشهري (دينار)
+    "requested_amount_jod",       # المبلغ المطلوب (دينار)
+    "requested_tenor_months",     # مدة السداد المطلوبة بالأشهر
 ]
 
-TARGET_COL = "default_risk"  # 0 = جيد, 1 = سيء (خطر تعثر)
+# حقول تحليلية فقط (ليست مدخلات للنموذج — تُستخدم في لوحة العدالة)
+ANALYTICAL_COLS = ["governorate"]
 
-# تحديد المسار للبيانات
-DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "german.data"
+TARGET_COL = "default_risk"  # 0 = جيد, 1 = تعثّر
+
+# مسار البيانات الاصطناعية المُولَّدة
+DATA_PATH = Path(__file__).resolve().parents[2] / "data" / "raw" / "mithaq_synthetic.csv"
 
 
-def load_german_credit() -> pd.DataFrame:
+def load_mithaq_data() -> pd.DataFrame:
     """
-    تحميل German Credit dataset وتنظيفه.
+    تحميل بيانات Mithaq الاصطناعية. تُولَّد تلقائياً إن لم تكن موجودة.
 
     Returns:
-        DataFrame بـ 1000 صف و 21 عمود (20 ميزة + target)
+        DataFrame بالميزات الـ 16 + المحافظة (تحليلية) + الهدف.
     """
     if not DATA_PATH.exists():
-        raise FileNotFoundError(f"German Credit data file not found at {DATA_PATH}")
+        # توليد تلقائي قابل للتكرار عند غياب الملف
+        from src.data.synthetic import generate_synthetic_portfolio
+        df = generate_synthetic_portfolio()
+        DATA_PATH.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(DATA_PATH, index=False)
+        return df
 
-    df = pd.read_csv(
-        DATA_PATH,
-        sep=" ",
-        header=None,
-        names=FEATURE_NAMES + [TARGET_COL]
-    )
-
-    # German Credit: 1 = جيد, 2 = سيء → نحول لـ 0/1 (0=جيد، 1=خطر تعثر)
-    df[TARGET_COL] = df[TARGET_COL].map({1: 0, 2: 1})
-
-    return df
+    return pd.read_csv(DATA_PATH)

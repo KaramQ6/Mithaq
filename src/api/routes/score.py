@@ -1,6 +1,12 @@
 from fastapi import APIRouter, HTTPException
-from src.api.schemas import CreditApplicationInput, CreditScoreResponse
+from typing import List
+from src.api.schemas import (
+    CreditApplicationInput,
+    CreditScoreResponse,
+    GovernorateFairnessRow,
+)
 from src.model.predictor import predict_credit_score
+from src.model.fairness import compute_governorate_fairness
 
 router = APIRouter(prefix="/api/v1", tags=["Credit Scoring"])
 
@@ -10,12 +16,13 @@ router = APIRouter(prefix="/api/v1", tags=["Credit Scoring"])
     response_model=CreditScoreResponse,
     summary="تقييم الجدارة الائتمانية",
     description="""
-    يحلل بيانات العميل المالية ويعيد درجة ائتمانية مع تفسير كامل للقرار.
+    يحلل السلوك المالي للتاجر (JoMoPay / eFAWATEERcom / CliQ) ويعيد درجة ائتمانية
+    مع تفسير كامل للقرار عبر SHAP بأسماء عربية مقروءة.
 
     **في الإنتاج:** البيانات تأتي مباشرة من JOF APIs (Jordan Open Finance Standards)
     بعد الحصول على موافقة العميل الصريحة.
 
-    **في النموذج الحالي (Proof of Concept):** البيانات تُدخل يدوياً لإثبات منهجية النموذج.
+    **في النموذج الحالي (Proof of Concept):** البيانات اصطناعية مُعلنة بشفافية لإثبات المنهجية.
     """,
 )
 async def calculate_credit_score(application: CreditApplicationInput):
@@ -29,5 +36,21 @@ async def calculate_credit_score(application: CreditApplicationInput):
             top_factors=result.top_factors,
             confidence=result.confidence,
         )
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get(
+    "/fairness",
+    response_model=List[GovernorateFairnessRow],
+    summary="لوحة العدالة حسب المحافظة",
+    description="""
+    يُثبت الشمول المالي: النموذج لا يستخدم أي ميزة جغرافية أو ديموغرافية، لذا تتحدد
+    نِسب الموافقة عبر المحافظات الأردنية الـ 12 بالسلوك المالي وحده لا بمكان الإقامة.
+    """,
+)
+async def governorate_fairness():
+    try:
+        return compute_governorate_fairness()
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

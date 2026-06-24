@@ -2,19 +2,40 @@
 التنبؤ بالجدارة الائتمانية مع تفسير النتائج عبر SHAP.
 
 SHAP (SHapley Additive exPlanations):
-- يشرح لماذا حصل العميل على هذه الدرجة
-- يحدد أكثر 3 عوامل أثّرت في القرار
+- يشرح لماذا حصل التاجر على هذه الدرجة
+- يحدد أكثر العوامل أثّرت في القرار بأسماء عربية مقروءة
 - يبني الثقة بين النظام والمسؤول الائتماني في البنك
+
+التوصيات والعتبات مرتبطة بالإشارات السلوكية الجديدة (انضباط فواتير eFAWATEERcom،
+استقرار تدفقات JoMoPay، واتساع شبكة CliQ).
 """
 import shap
-import joblib
 import functools
-import numpy as np
 import pandas as pd
 from dataclasses import dataclass
 from typing import List
 from src.data.features import encode_categoricals
 from src.model.trainer import load_trained_model
+
+# خريطة أسماء عربية مقروءة لكل ميزة (تُعرض في تفسير SHAP بدل الاسم البرمجي)
+FEATURE_LABELS_AR = {
+    "wallet_age_months": "عمر المحفظة الرقمية (أشهر)",
+    "avg_monthly_inflow_jod": "متوسط التدفق الداخل الشهري",
+    "avg_monthly_outflow_jod": "متوسط التدفق الخارج الشهري",
+    "inflow_volatility": "تذبذب الدخل الشهري",
+    "avg_wallet_balance_jod": "متوسط رصيد المحفظة",
+    "bills_paid_12m": "عدد الفواتير المدفوعة (12 شهر)",
+    "bill_ontime_ratio": "نسبة دفع الفواتير في موعدها",
+    "avg_days_late": "متوسط أيام التأخر في السداد",
+    "cliq_tx_count_3m": "عدد معاملات CliQ (3 أشهر)",
+    "cliq_unique_counterparties": "عدد أطراف التعامل عبر CliQ",
+    "cliq_inflow_outflow_ratio": "نسبة الوارد إلى الصادر في CliQ",
+    "business_age_months": "عمر النشاط التجاري (أشهر)",
+    "sector": "قطاع النشاط التجاري",
+    "monthly_revenue_jod": "الإيراد الشهري",
+    "requested_amount_jod": "المبلغ المطلوب",
+    "requested_tenor_months": "مدة السداد المطلوبة (أشهر)",
+}
 
 # نحمّل النموذج والـ explainer بشكل كسلان (Lazy Loading) عند الحاجة
 _model = None
@@ -49,7 +70,7 @@ class CreditResult:
     default_probability: float   # 0.0-1.0 احتمال التعثر
     risk_level: str              # Low / Medium / High Risk
     recommendation: str          # قرار الموافقة
-    top_factors: List[dict]      # أهم العوامل المؤثرة
+    top_factors: List[dict]      # أهم العوامل المؤثرة (بأسماء عربية)
     confidence: float            # مستوى ثقة النموذج
 
 
@@ -62,11 +83,11 @@ def _predict_credit_score_cached(raw_input_tuple: tuple) -> tuple:
     raw_input = dict(raw_input_tuple)
     model = _get_model()
 
-    # تحويل المدخل إلى DataFrame
+    # تحويل المدخل إلى DataFrame وترميز القطاع (المحافظة تُستبعد لاحقاً عبر reindex)
     df_input = pd.DataFrame([raw_input])
     df_encoded = encode_categoricals(df_input)
 
-    # التأكد من وجود كل الأعمدة بالترتيب الصحيح
+    # التأكد من وجود كل أعمدة النموذج بالترتيب الصحيح (يُسقط أي عمود تحليلي مثل المحافظة)
     expected_cols = model.feature_name_ if hasattr(model, "feature_name_") else model.estimator.feature_name_
     df_encoded = df_encoded.reindex(columns=expected_cols, fill_value=0)
 
@@ -74,16 +95,26 @@ def _predict_credit_score_cached(raw_input_tuple: tuple) -> tuple:
     default_prob = float(model.predict_proba(df_encoded)[0][1])
     credit_score = round((1 - default_prob) * 100, 1)
 
-    # تصنيف المخاطر والتوصيات
+    # تصنيف المخاطر والتوصيات (مرتبطة بالإشارات السلوكية الجديدة)
     if credit_score >= 75:
         risk_level = "Low Risk"
-        recommendation = "✅ موافقة كاملة — مؤهل للقرض بالشروط العادية بعد مطابقة سجلات CliQ النقدية"
+        recommendation = (
+            "✅ موافقة كاملة — التاجر يُظهر انضباطاً عالياً في سداد فواتير eFAWATEERcom، "
+            "واستقراراً واضحاً في تدفقات محفظة JoMoPay، وشبكة CliQ واسعة. "
+            "يوصى بمنح التسهيل بالشروط العادية."
+        )
     elif credit_score >= 55:
         risk_level = "Medium Risk"
-        recommendation = "⚠️ موافقة مشروطة — يوصى بقرض مخفض أو وجود ضامن إضافي مع مراقبة تدفقات eFAWATEERcom"
+        recommendation = (
+            "⚠️ موافقة مشروطة — مؤشرات السلوك المالي مقبولة مع بعض التذبذب في الدخل أو انضباط "
+            "سداد متوسط. يوصى بتسهيل مخفّض أو متابعة دورية لنسبة دفع الفواتير وتذبذب تدفقات المحفظة."
+        )
     else:
         risk_level = "High Risk"
-        recommendation = "❌ رفض — غير مؤهل حالياً بسبب ضعف الملاءة الرقمية وتذبذب أرصدة محفظة JoMoPay"
+        recommendation = (
+            "❌ رفض — ضعف انتظام سداد الفواتير وارتفاع تذبذب الدخل وضيق شبكة CliQ يرفع احتمال التعثّر. "
+            "يوصى ببناء سجل سلوكي أطول وتحسين الانضباط قبل إعادة التقديم."
+        )
 
     # حساب قيم SHAP وتفسيرها بدقة ودفاعية تامة لتجنب اختلاف إصدارات المكتبة
     explainer = _get_explainer()
@@ -117,7 +148,7 @@ def _predict_credit_score_cached(raw_input_tuple: tuple) -> tuple:
 
     top_factors = [
         {
-            "factor": col,
+            "factor": FEATURE_LABELS_AR.get(col, col),  # الاسم العربي المقروء
             "impact": round(float(val), 4),
             "direction": "↑ يرفع الخطر" if val > 0 else "↓ يخفض الخطر"
         }
@@ -135,9 +166,9 @@ def predict_credit_score(raw_input: dict) -> CreditResult:
     """
     # تحويل القاموس إلى tuple من key-value مرتب ليمرر للدالة المخبأة
     raw_input_tuple = tuple(sorted(raw_input.items()))
-    
+
     score, prob, risk, rec, factors, conf = _predict_credit_score_cached(raw_input_tuple)
-    
+
     return CreditResult(
         credit_score=score,
         default_probability=prob,

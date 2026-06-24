@@ -1,45 +1,32 @@
 """
 هندسة الميزات لـ Mithaq Scoring Engine.
 
-ملاحظة للمحكّمين: الأعمدة مُسمّاة لتعكس نظيراتها في السياق الأردني:
-- checking_account_status → نشاط المحفظة الرقمية (JoMoPay activity)
-- savings_account         → ادخار eFAWATEERcom
-- credit_amount           → المبلغ المطلوب من البنك
-- duration_months         → مدة القرض
-- employment_since        → استقرار دخل صاحب المشروع
+- العمود الفئوي الوحيد هو القطاع (sector) ويُرمَّز بخريطة ثابتة لضمان توافق
+  التدريب مع الاستدلال (نفس الترميز دائماً).
+- المحافظة (governorate) حقل تحليلي فقط ويُستبعد من مصفوفة الميزات X.
+- لا توجد أي ميزة ديموغرافية في X بقرار تصميمي صارم.
 """
 import pandas as pd
-import numpy as np
-from sklearn.preprocessing import LabelEncoder
-from src.data.loader import TARGET_COL
+from src.data.loader import TARGET_COL, ANALYTICAL_COLS
 
-# الأعمدة الفئوية التي تحتاج ترميزاً
-CATEGORICAL_COLS = [
-    "checking_account_status",
-    "credit_history",
-    "purpose",
-    "savings_account",
-    "employment_since",
-    "personal_status_sex",
-    "other_debtors",
-    "property",
-    "other_installment_plans",
-    "housing",
-    "job",
-    "telephone",
-    "foreign_worker",
-]
+# الأعمدة الفئوية التي تحتاج ترميزاً (القطاع فقط)
+CATEGORICAL_COLS = ["sector"]
+
+# مستويات ثابتة لكل عمود فئوي → ترميز رقمي مستقر بين التدريب والاستدلال
+CATEGORY_LEVELS = {
+    "sector": ["retail", "services", "manufacturing", "agriculture", "food", "tech"],
+}
 
 
 def encode_categoricals(df: pd.DataFrame) -> pd.DataFrame:
-    """ترميز الأعمدة الفئوية إلى أرقام."""
+    """ترميز الأعمدة الفئوية إلى أرقام بخريطة ثابتة (غير معتمدة على ترتيب البيانات)."""
     df = df.copy()
-    le = LabelEncoder()
     for col in CATEGORICAL_COLS:
         if col in df.columns:
-            # نتأكد من تحويل كل شيء إلى نصوص وتعبئة القيم المفقودة بالكلمة 'unknown' في حال وجودها
-            df[col] = df[col].fillna("unknown").astype(str)
-            df[col] = le.fit_transform(df[col])
+            levels = CATEGORY_LEVELS[col]
+            mapping = {lvl: i for i, lvl in enumerate(levels)}
+            # أي قيمة غير معروفة → -1 (سلوك دفاعي بدل الانهيار)
+            df[col] = df[col].astype(str).str.lower().map(mapping).fillna(-1).astype(int)
     return df
 
 
@@ -48,12 +35,13 @@ def build_features(df: pd.DataFrame):
     بناء مصفوفة الميزات والهدف.
 
     Returns:
-        X: DataFrame بالميزات الرقمية
-        y: Series بالهدف (0=جيد, 1=خطر تعثر)
+        X: DataFrame بالميزات الرقمية الـ 16 (بدون المحافظة، بدون الهدف).
+        y: Series بالهدف (0=جيد, 1=تعثّر).
     """
     df = encode_categoricals(df)
 
     y = df[TARGET_COL]
-    X = df.drop(columns=[TARGET_COL])
+    drop_cols = [TARGET_COL] + [c for c in ANALYTICAL_COLS if c in df.columns]
+    X = df.drop(columns=drop_cols)
 
     return X, y

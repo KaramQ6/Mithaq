@@ -1,84 +1,93 @@
 """
 نماذج Pydantic للـ API مع التحقق الصارم من صحة البيانات (Pydantic Validators).
-مصممة لتعكس ما سيأتي من JOF APIs الأردنية في المستقبل.
+مصممة لتعكس ما سيأتي من JOF APIs الأردنية في المستقبل (JoMoPay / eFAWATEERcom / CliQ).
+
+⚠️ لا تحتوي على أي حقل ديموغرافي (جنس/جنسية/عمر). حقل المحافظة تحليلي فقط ولا يدخل في التقييم.
 """
 from pydantic import BaseModel, Field, field_validator
 from typing import List
 
+VALID_SECTORS = {"retail", "services", "manufacturing", "agriculture", "food", "tech"}
+VALID_GOVERNORATES = {
+    "Amman", "Irbid", "Zarqa", "Balqa", "Madaba", "Karak",
+    "Tafilah", "Maan", "Aqaba", "Mafraq", "Jerash", "Ajloun",
+}
+
 
 class CreditApplicationInput(BaseModel):
     """
-    بيانات طلب تقييم الجدارة الائتمانية.
+    بيانات طلب تقييم الجدارة الائتمانية (سلوكية وعادلة).
     في البيئة الحقيقية: هذه البيانات تأتي من JOF APIs بعد موافقة العميل.
     """
-    checking_account_status: str = Field(..., description="نشاط الحساب الجاري والتدفقات الرقمية")
-    duration_months: int = Field(..., ge=1, le=120, description="مدة القرض بالأشهر")
-    credit_history: str = Field(..., description="تاريخ الائتمان")
-    purpose: str = Field(..., description="الغرض من القرض")
-    credit_amount: int = Field(..., ge=100, description="مبلغ القرض المطلوب")
-    savings_account: str = Field(..., description="سجل حساب التوفير eFAWATEERcom")
-    employment_since: str = Field(..., description="سنوات العمل واستقرار الدخل")
-    installment_rate: int = Field(..., ge=1, le=4, description="نسبة القسط من الدخل")
-    personal_status_sex: str = Field(..., description="الحالة الاجتماعية والجنس للعميل")
-    other_debtors: str = Field(..., description="ضامنون آخرون")
-    residence_since: int = Field(..., ge=1, le=4, description="سنوات الإقامة في المقر الحالي")
-    property: str = Field(..., description="الممتلكات والأصول الرديفة")
-    age: int = Field(..., ge=18, le=100, description="عمر المتقدم بالسنوات")
-    other_installment_plans: str = Field(..., description="خطط أقساط تمويلية أخرى")
-    housing: str = Field(..., description="نوع السكن")
-    existing_credits: int = Field(..., ge=0, description="عدد القروض والتسهيلات الحالية")
-    job: str = Field(..., description="نوع ووظيفة العميل")
-    dependents: int = Field(..., ge=0, description="عدد المعالين قانونياً")
-    telephone: str = Field(..., description="هاتف مسجل ومؤكد")
-    foreign_worker: str = Field(..., description="عامل أجنبي / مواطن")
+    # --- JoMoPay: نشاط المحفظة الرقمية ---
+    wallet_age_months: int = Field(..., ge=1, le=120, description="عمر المحفظة الرقمية بالأشهر")
+    avg_monthly_inflow_jod: float = Field(..., ge=50, le=20000, description="متوسط التدفق الداخل الشهري (دينار)")
+    avg_monthly_outflow_jod: float = Field(..., ge=50, le=20000, description="متوسط التدفق الخارج الشهري (دينار)")
+    inflow_volatility: float = Field(..., ge=0.0, le=2.0, description="تذبذب الدخل (معامل الاختلاف) — إشارة استقرار")
+    avg_wallet_balance_jod: float = Field(..., ge=0, le=15000, description="متوسط رصيد المحفظة (دينار)")
 
-    @field_validator("checking_account_status")
+    # --- eFAWATEERcom: انضباط الفواتير ---
+    bills_paid_12m: int = Field(..., ge=0, le=60, description="عدد الفواتير المدفوعة خلال 12 شهر")
+    bill_ontime_ratio: float = Field(..., ge=0.0, le=1.0, description="نسبة دفع الفواتير في موعدها (الإشارة الذهبية)")
+    avg_days_late: float = Field(..., ge=0, le=60, description="متوسط أيام التأخر في السداد")
+
+    # --- CliQ: شبكة الدفع ---
+    cliq_tx_count_3m: int = Field(..., ge=0, le=500, description="عدد معاملات CliQ خلال 3 أشهر")
+    cliq_unique_counterparties: int = Field(..., ge=0, le=200, description="عدد أطراف التعامل الفريدة (اتساع الثقة)")
+    cliq_inflow_outflow_ratio: float = Field(..., ge=0.0, le=5.0, description="نسبة الوارد إلى الصادر عبر CliQ")
+    business_age_months: int = Field(..., ge=1, le=240, description="عمر النشاط التجاري بالأشهر")
+
+    # --- سياق العمل (عادل، غير ديموغرافي) ---
+    sector: str = Field(..., description="قطاع النشاط: retail/services/manufacturing/agriculture/food/tech")
+    monthly_revenue_jod: float = Field(..., ge=200, le=50000, description="الإيراد الشهري (دينار)")
+    requested_amount_jod: float = Field(..., ge=500, le=100000, description="المبلغ المطلوب (دينار)")
+    requested_tenor_months: int = Field(..., ge=3, le=60, description="مدة السداد المطلوبة بالأشهر")
+
+    # --- حقل تحليلي فقط (لا يدخل في التقييم) ---
+    governorate: str = Field(default="Amman", description="المحافظة (تحليلية فقط — لا تؤثر في الدرجة)")
+
+    @field_validator("sector")
     @classmethod
-    def validate_checking_status(cls, v: str) -> str:
-        valid_codes = {"A11", "A12", "A13", "A14"}
-        if v not in valid_codes:
-            raise ValueError(f"Invalid checking account status code. Must be one of {valid_codes}")
+    def validate_sector(cls, v: str) -> str:
+        if v.lower() not in VALID_SECTORS:
+            raise ValueError(f"Invalid sector. Must be one of {sorted(VALID_SECTORS)}")
+        return v.lower()
+
+    @field_validator("governorate")
+    @classmethod
+    def validate_governorate(cls, v: str) -> str:
+        if v not in VALID_GOVERNORATES:
+            raise ValueError(f"Invalid governorate. Must be one of {sorted(VALID_GOVERNORATES)}")
         return v
 
-    @field_validator("savings_account")
+    @field_validator("avg_monthly_outflow_jod")
     @classmethod
-    def validate_savings_account(cls, v: str) -> str:
-        valid_codes = {"A61", "A62", "A63", "A64", "A65"}
-        if v not in valid_codes:
-            raise ValueError(f"Invalid savings account code. Must be one of {valid_codes}")
-        return v
-
-    @field_validator("employment_since")
-    @classmethod
-    def validate_employment_since(cls, v: str) -> str:
-        valid_codes = {"A71", "A72", "A73", "A74", "A75"}
-        if v not in valid_codes:
-            raise ValueError(f"Invalid employment since code. Must be one of {valid_codes}")
+    def validate_outflow_reasonable(cls, v: float) -> float:
+        # حد منطقي: التدفق الخارج لا يتجاوز سقف النطاق
+        if v < 0:
+            raise ValueError("avg_monthly_outflow_jod cannot be negative")
         return v
 
     class Config:
         json_schema_extra = {
             "example": {
-                "checking_account_status": "A11",
-                "duration_months": 24,
-                "credit_history": "A34",
-                "purpose": "A43",
-                "credit_amount": 5000,
-                "savings_account": "A61",
-                "employment_since": "A73",
-                "installment_rate": 3,
-                "personal_status_sex": "A93",
-                "other_debtors": "A101",
-                "residence_since": 2,
-                "property": "A121",
-                "age": 32,
-                "other_installment_plans": "A143",
-                "housing": "A152",
-                "existing_credits": 1,
-                "job": "A173",
-                "dependents": 1,
-                "telephone": "A191",
-                "foreign_worker": "A201",
+                "wallet_age_months": 60,
+                "avg_monthly_inflow_jod": 6500,
+                "avg_monthly_outflow_jod": 5200,
+                "inflow_volatility": 0.25,
+                "avg_wallet_balance_jod": 3200,
+                "bills_paid_12m": 28,
+                "bill_ontime_ratio": 0.96,
+                "avg_days_late": 2,
+                "cliq_tx_count_3m": 180,
+                "cliq_unique_counterparties": 45,
+                "cliq_inflow_outflow_ratio": 1.3,
+                "business_age_months": 96,
+                "sector": "services",
+                "monthly_revenue_jod": 7000,
+                "requested_amount_jod": 9000,
+                "requested_tenor_months": 18,
+                "governorate": "Amman",
             }
         }
 
@@ -94,5 +103,13 @@ class CreditScoreResponse(BaseModel):
     default_probability: float = Field(..., description="احتمالية التعثر الافتراضية")
     risk_level: str = Field(..., description="تصنيف المخاطرة العام")
     recommendation: str = Field(..., description="قرار وتوصية محرك الائتمان")
-    top_factors: List[FactorImpact] = Field(..., description="أهم عوامل مبررات التقييم (SHAP)")
+    top_factors: List[FactorImpact] = Field(..., description="أهم عوامل مبررات التقييم (SHAP) بأسماء عربية")
     confidence: float = Field(..., description="مستوى دقة التنبؤ وثقة النموذج")
+
+
+class GovernorateFairnessRow(BaseModel):
+    governorate: str = Field(..., description="اسم المحافظة")
+    count: int = Field(..., description="عدد التجار في العينة")
+    approval_rate: float = Field(..., description="نسبة الموافقة (درجة ≥ 55)")
+    avg_score: float = Field(..., description="متوسط الدرجة الائتمانية")
+    actual_default_rate: float = Field(..., description="نسبة التعثّر الفعلية في البيانات")
