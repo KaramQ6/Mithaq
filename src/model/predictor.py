@@ -77,8 +77,13 @@ class CreditResult:
 @functools.lru_cache(maxsize=1024)
 def _predict_credit_score_cached(raw_input_tuple: tuple) -> tuple:
     """
-    نسخة مخبأة (Cached) من وظيفة التنبؤ لتجنب تكرار حسابات SHAP المكلفة للمعالجة.
-    تأخذ المدخلات كـ tuple مرتب ومفرود لضمان كونه Hashable.
+    Predict a cached credit score, risk assessment, and SHAP-based factor summary.
+    
+    Parameters:
+    	raw_input_tuple (tuple): Sorted input key-value pairs used to build the prediction record and cache key.
+    
+    Returns:
+    	tuple: A tuple containing the credit score, default probability, risk level, recommendation, top factors, and confidence.
     """
     raw_input = dict(raw_input_tuple)
     model = _get_model()
